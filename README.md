@@ -15,6 +15,18 @@ python main.py
 
 창을 닫거나 `ESC`를 누르면 끝납니다.
 
+### 실행 파일(exe) 만들기
+
+Python이 없는 Windows PC에서도 돌아가는 `StampGame.exe` 하나를 만듭니다.
+
+```bat
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+build_release.bat
+```
+
+`build_release.bat`은 테스트를 먼저 돌리고, 통과하면 `dist\StampGame.exe`를 만듭니다. 이 파일 하나만 넘기면 됩니다. 개발 중에는 `run.bat`으로 바로 실행해 볼 수 있습니다.
+
 ## 하는 법
 
 1. 오른쪽 인주(보라 · 핑크 · 파랑 · 반송) 중 하나를 클릭해 도장에 묻힙니다.
