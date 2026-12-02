@@ -12,7 +12,7 @@ from post_stamp import theme  # noqa: E402
 from post_stamp.effects import PRESS_SECONDS, WRONG_FLIGHT_SECONDS  # noqa: E402
 from post_stamp.game import Game  # noqa: E402
 from post_stamp.play_view import pad_rect, stamp_zone  # noqa: E402
-from post_stamp.rules import MISS_PENALTY, ROUND_SECONDS, WRONG_PENALTY, Ink, cards_for_round, expected_ink  # noqa: E402
+from post_stamp.rules import ROUND_SECONDS, WRONG_PENALTY, Ink, cards_for_round, expected_ink  # noqa: E402
 
 BACKGROUND = (400, 120)
 OFF_STAMP_ON_CARD = (200, 500)
@@ -128,11 +128,11 @@ class GameFlowTest(unittest.TestCase):
         self.assertEqual(gains, sorted(gains, reverse=True))
         self.assertEqual(len(set(gains)), 3)
 
-    def test_엽서에서_우표를_벗어나_찍으면_감점되고_엽서는_남는다(self):
+    def test_맞는_색으로_우표를_벗어나_찍으면_0점이고_엽서는_남는다(self):
         self.press("start")
-        self.game.handle_click(pad_rect(Ink.BLUE).center)
+        self.game.handle_click(pad_rect(expected_ink(self.game.state.current_card)).center)
         self.game.handle_click(OFF_STAMP_ON_CARD)
-        self.assertEqual((self.game.state.score, self.game.state.index), (-MISS_PENALTY, 0))
+        self.assertEqual((self.game.state.score, self.game.state.index), (0, 0))
         self.assertIsNone(self.game.state.held)
         self.assertIsNone(self.game.flight)
 
@@ -171,7 +171,7 @@ class GameFlowTest(unittest.TestCase):
         zone = stamp_zone(self.game.state.current_card)
         self.game.handle_click(pad_rect(expected_ink(self.game.state.current_card)).center)
         self.game.handle_click((zone.left - 2, zone.centery))
-        self.assertEqual((self.game.state.score, self.game.state.index), (-MISS_PENALTY, 0))
+        self.assertEqual((self.game.state.score, self.game.state.index), (0, 0))
 
     def test_엽서를_넘길_때마다_우표_자리가_바뀐다(self):
         self.press("start")

@@ -9,7 +9,8 @@ from post_stamp.rules import (
     Ink,
     RoundState,
     GOOD_RADIUS,
-    MISS_PENALTY,
+    QUICK_BONUS,
+    QUICK_SECONDS,
     NEAR_RADIUS,
     WRONG_PENALTY,
     max_shift,
@@ -28,6 +29,12 @@ from post_stamp.rules import (
 
 def state_with(cards: list[Card]) -> RoundState:
     return RoundState(round_no=1, deck=cards)
+
+
+def slow_pick(s: RoundState, ink: Ink) -> None:
+    """빠르기 보너스가 끼지 않도록 시간을 흘린 뒤 인주를 든다."""
+    tick(s, QUICK_SECONDS + 0.1)
+    pick_ink(s, ink)
 
 
 def card(stamp: Ink | None) -> Card:
@@ -78,23 +85,23 @@ class StampTest(unittest.TestCase):
 
     def test_정답이면_점수가_오르고_손이_빈다(self):
         s = state_with([card(Ink.BLUE), card(Ink.PINK)])
-        pick_ink(s, Ink.BLUE)
+        slow_pick(s, Ink.BLUE)
         self.assertEqual(stamp_card(s, Accuracy.GOOD), "correct")
         self.assertEqual((s.score, s.combo, s.held, s.index), (110, 1, None, 1))
 
     def test_콤보_보너스는_200에서_멈춘다(self):
         s = state_with([card(Ink.PINK) for _ in range(25)])
         for _ in range(24):
-            pick_ink(s, Ink.PINK)
+            slow_pick(s, Ink.PINK)
             stamp_card(s, Accuracy.GOOD)
         before = s.score
-        pick_ink(s, Ink.PINK)
+        slow_pick(s, Ink.PINK)
         stamp_card(s, Accuracy.GOOD)
         self.assertEqual(s.score - before, 300)
 
     def test_오답이면_콤보가_끊기고_점수가_마이너스로_내려간다(self):
         s = state_with([card(Ink.BLUE), card(Ink.BLUE)])
-        pick_ink(s, Ink.PURPLE)
+        slow_pick(s, Ink.PURPLE)
         self.assertEqual(stamp_card(s, Accuracy.GOOD), "wrong")
         self.assertEqual((s.score, s.combo, s.wrong), (-WRONG_PENALTY, 0, 1))
 
@@ -102,27 +109,26 @@ class StampTest(unittest.TestCase):
         gains = []
         for accuracy in (Accuracy.PERFECT, Accuracy.GOOD, Accuracy.NEAR, Accuracy.FAR):
             s = state_with([card(Ink.PINK)])
-            pick_ink(s, Ink.PINK)
+            slow_pick(s, Ink.PINK)
             stamp_card(s, accuracy)
             gains.append(s.score)
         self.assertEqual(gains, sorted(gains, reverse=True))
         self.assertEqual(len(set(gains)), 4)
-        self.assertGreater(gains[2], 0)
-        self.assertLess(gains[3], 0)
+        self.assertGreater(gains[3], 0)
 
-    def test_우표_위라도_많이_빗겨나면_감점되고_콤보가_끊긴다(self):
+    def test_우표_위라도_많이_빗겨나면_작은_점수만_주고_콤보가_끊긴다(self):
         s = state_with([card(Ink.PINK), card(Ink.PINK)])
-        pick_ink(s, Ink.PINK)
+        slow_pick(s, Ink.PINK)
         stamp_card(s, Accuracy.GOOD)
-        pick_ink(s, Ink.PINK)
+        slow_pick(s, Ink.PINK)
         self.assertEqual(stamp_card(s, Accuracy.FAR), "correct")
-        self.assertEqual((s.score, s.combo, s.correct, s.index), (110 - 20, 0, 2, 2))
+        self.assertEqual((s.score, s.combo, s.correct, s.index), (110 + 10, 0, 2, 2))
 
     def test_좀_빗겨나면_작은_점수만_주고_콤보는_그대로다(self):
         s = state_with([card(Ink.PINK), card(Ink.PINK)])
-        pick_ink(s, Ink.PINK)
+        slow_pick(s, Ink.PINK)
         stamp_card(s, Accuracy.GOOD)
-        pick_ink(s, Ink.PINK)
+        slow_pick(s, Ink.PINK)
         stamp_card(s, Accuracy.NEAR)
         self.assertEqual((s.score, s.combo, s.correct), (110 + 30, 1, 2))
 
@@ -137,13 +143,19 @@ class StampTest(unittest.TestCase):
 
 
 class MissTest(unittest.TestCase):
-    def test_우표를_벗어나면_감점되고_엽서는_남는다(self):
+    def test_맞는_색으로_우표를_벗어나면_0점이고_엽서는_남는다(self):
         s = state_with([card(Ink.BLUE), card(Ink.BLUE)])
-        pick_ink(s, Ink.BLUE)
+        slow_pick(s, Ink.BLUE)
         stamp_card(s, Accuracy.GOOD)
-        pick_ink(s, Ink.BLUE)
+        slow_pick(s, Ink.BLUE)
         self.assertEqual(miss_card(s), "missed")
-        self.assertEqual((s.score, s.combo, s.index, s.missed, s.held), (110 - MISS_PENALTY, 0, 1, 1, None))
+        self.assertEqual((s.score, s.combo, s.index, s.missed, s.held), (110, 0, 1, 1, None))
+
+    def test_틀린_색으로_우표를_벗어나면_감점되고_엽서는_남는다(self):
+        s = state_with([card(Ink.BLUE)])
+        slow_pick(s, Ink.PINK)
+        self.assertEqual(miss_card(s), "missed")
+        self.assertEqual((s.score, s.index, s.wrong), (-WRONG_PENALTY, 0, 1))
 
     def test_도장_없이_빗나가면_무시된다(self):
         s = state_with([card(Ink.BLUE)])
@@ -153,19 +165,47 @@ class MissTest(unittest.TestCase):
     def test_우표_없는_엽서는_반송이_정답(self):
         s = state_with([card(None)])
         self.assertEqual(expected_ink(s.deck[0]), Ink.RETURN)
-        pick_ink(s, Ink.RETURN)
+        slow_pick(s, Ink.RETURN)
         self.assertEqual(stamp_card(s, Accuracy.GOOD), "correct")
 
     def test_마지막_장을_찍으면_클리어이고_이후_입력은_무효(self):
         s = state_with([card(Ink.BLUE)])
-        pick_ink(s, Ink.BLUE)
+        slow_pick(s, Ink.BLUE)
         stamp_card(s, Accuracy.GOOD)
         self.assertEqual(s.status, "cleared")
         tick(s, 999)
         self.assertEqual(s.status, "cleared")
-        pick_ink(s, Ink.BLUE)
+        slow_pick(s, Ink.BLUE)
         self.assertEqual(stamp_card(s, Accuracy.GOOD), "ignored")
         self.assertIsNone(s.current_card)
+
+
+class QuickBonusTest(unittest.TestCase):
+    def test_엽서가_나오자마자_맞게_찍으면_빠르기_보너스(self):
+        s = state_with([card(Ink.BLUE), card(Ink.BLUE)])
+        tick(s, QUICK_SECONDS)
+        pick_ink(s, Ink.BLUE)
+        stamp_card(s, Accuracy.GOOD)
+        self.assertEqual(s.score, 110 + QUICK_BONUS)
+
+    def test_빠르기는_엽서마다_새로_잰다(self):
+        s = state_with([card(Ink.BLUE), card(Ink.BLUE)])
+        tick(s, QUICK_SECONDS + 5)
+        pick_ink(s, Ink.BLUE)
+        stamp_card(s, Accuracy.GOOD)
+        self.assertEqual(s.score, 110)
+        pick_ink(s, Ink.BLUE)
+        stamp_card(s, Accuracy.GOOD)
+        self.assertEqual(s.score - 110, 120 + QUICK_BONUS)
+
+    def test_틀리거나_많이_빗겨나면_빠르기_보너스가_없다(self):
+        s = state_with([card(Ink.BLUE), card(Ink.BLUE)])
+        pick_ink(s, Ink.PINK)
+        stamp_card(s, Accuracy.GOOD)
+        self.assertEqual(s.score, -WRONG_PENALTY)
+        pick_ink(s, Ink.BLUE)
+        stamp_card(s, Accuracy.FAR)
+        self.assertEqual(s.score, -WRONG_PENALTY + 10)
 
 
 class TimeTest(unittest.TestCase):

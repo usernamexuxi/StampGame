@@ -159,6 +159,8 @@ class Game:
                 self.flight = None
         tick(self.state, dt)
         if self.busy:
+            # 날아가는 동안은 클릭이 막혀 있으니, 다음 엽서의 빠르기는 찍을 수 있게 된 뒤부터 잰다.
+            self.state.card_seconds = 0.0
             return
         if self.state.status == "cleared":
             self._end_round()

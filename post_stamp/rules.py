@@ -17,8 +17,9 @@ NEAR_RADIUS = 35
 COMBO_STEP_POINTS = 10
 COMBO_BONUS_CAP = 200
 WRONG_PENALTY = 100
-MISS_PENALTY = 50
 TIME_BONUS_PER_SECOND = 10
+QUICK_SECONDS = 1.0
+QUICK_BONUS = 50
 
 FIRST_ROUND_RETURN_RATIO = 0.10
 LAST_ROUND_RETURN_RATIO = 0.35
@@ -56,7 +57,7 @@ ACCURACY_POINTS = {
     Accuracy.PERFECT: 150,
     Accuracy.GOOD: 100,
     Accuracy.NEAR: 30,
-    Accuracy.FAR: -20,
+    Accuracy.FAR: 10,
 }
 
 
@@ -92,6 +93,7 @@ class RoundState:
     missed: int = 0
     held: Ink | None = None
     seconds_left: float = ROUND_SECONDS
+    card_seconds: float = 0.0
     status: Status = "playing"
 
     @property
@@ -155,31 +157,34 @@ def pick_ink(state: RoundState, ink: Ink) -> None:
 
 
 def stamp_card(state: RoundState, accuracy: Accuracy) -> StampResult:
-    """우표(또는 빈 우표 자리) 위에 찍었을 때. 색이 맞으면 accuracy 에 따라 점수를 준다.
+    """우표(또는 빈 우표 자리) 위에 찍었을 때. 색이 틀리면 감점, 맞으면 accuracy 에 따라 점수를 준다.
 
     PERFECT·GOOD 만 콤보를 잇고 보너스를 받는다. NEAR 는 작은 점수만 주고 콤보는 그대로 둔다.
-    FAR(많이 빗겨남)는 감점하고 콤보를 끊는다.
+    FAR 도 작은 점수는 주지만 콤보를 끊는다. FAR 가 아니면 엽서가 나온 뒤 QUICK_SECONDS 안에 찍을 때 빠르기 보너스를 준다.
     """
     card = state.current_card
     if card is None or state.held is None:
         return "ignored"
 
     is_correct = state.held == expected_ink(card)
+    is_quick = state.card_seconds <= QUICK_SECONDS
     state.held = None
     state.index += 1
-    if is_correct and accuracy in (Accuracy.NEAR, Accuracy.FAR):
-        if accuracy is Accuracy.FAR:
-            state.combo = 0
-        state.correct += 1
-        state.score += ACCURACY_POINTS[accuracy]
-    elif is_correct:
-        state.combo += 1
-        state.correct += 1
-        state.score += ACCURACY_POINTS[accuracy] + min(state.combo * COMBO_STEP_POINTS, COMBO_BONUS_CAP)
-    else:
+    state.card_seconds = 0.0
+    if not is_correct:
         state.combo = 0
         state.wrong += 1
         state.score -= WRONG_PENALTY
+    else:
+        state.correct += 1
+        state.score += ACCURACY_POINTS[accuracy]
+        if accuracy is Accuracy.FAR:
+            state.combo = 0
+        elif is_quick:
+            state.score += QUICK_BONUS
+        if accuracy in (Accuracy.PERFECT, Accuracy.GOOD):
+            state.combo += 1
+            state.score += min(state.combo * COMBO_STEP_POINTS, COMBO_BONUS_CAP)
 
     if state.index >= len(state.deck):
         state.status = "cleared"
@@ -187,13 +192,19 @@ def stamp_card(state: RoundState, accuracy: Accuracy) -> StampResult:
 
 
 def miss_card(state: RoundState) -> StampResult:
-    """엽서 위지만 우표에서 벗어난 곳에 찍었을 때. 엽서는 그대로 남아 다시 찍어야 한다."""
-    if state.current_card is None or state.held is None:
+    """엽서 위지만 우표에서 벗어난 곳에 찍었을 때. 엽서는 그대로 남아 다시 찍어야 한다.
+
+    색이 맞으면 0점, 틀리면 WRONG_PENALTY 만큼 감점한다. 어느 쪽이든 콤보는 끊긴다.
+    """
+    card = state.current_card
+    if card is None or state.held is None:
         return "ignored"
+    if state.held != expected_ink(card):
+        state.wrong += 1
+        state.score -= WRONG_PENALTY
     state.held = None
     state.combo = 0
     state.missed += 1
-    state.score -= MISS_PENALTY
     return "missed"
 
 
@@ -201,6 +212,7 @@ def tick(state: RoundState, seconds: float) -> None:
     if state.status != "playing":
         return
     state.seconds_left = max(0.0, state.seconds_left - seconds)
+    state.card_seconds += seconds
     if state.seconds_left == 0:
         state.status = "timeout"
         state.held = None
