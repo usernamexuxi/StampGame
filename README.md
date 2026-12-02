@@ -4,7 +4,13 @@
 
 ![플레이 화면](docs/images/play.png)
 
-## 실행
+## 다운로드
+
+**[StampGame.exe 내려받기](https://github.com/usernamexuxi/StampGame/releases/latest/download/StampGame.exe)** (Windows, 설치 없이 바로 실행)
+
+처음 실행할 때 Windows가 「PC 보호」 창을 띄우면 **추가 정보 → 실행**을 누르세요. 지난 버전은 [Releases](https://github.com/usernamexuxi/StampGame/releases)에 있습니다.
+
+## 실행 (소스로)
 
 Python 3.10 이상이 필요합니다.
 
